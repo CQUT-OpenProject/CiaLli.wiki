@@ -30,6 +30,7 @@ src/
 ├── assets/
 ├── components/
 ├── constants/
+├── generated/
 ├── i18n/
 ├── layouts/
 ├── pages/
@@ -252,8 +253,9 @@ src/scripts/
 
 | 脚本 | 说明 |
 | ----- | ----- |
+| `build-font-assets.js` | 字体资产构建主脚本（生成 `src/generated/font-manifest.ts`） |
+| `font-build.config.js` | 字体构建配置（字体文件路径、字符子集规则等） |
 | `check-desktop-only.mjs` | 桌面端限制检查 |
-| `compress-fonts.js` | 构建后字体压缩 |
 | `export-directus-content.js` | Directus 内容导出 |
 | `indexnow-submit.js` | IndexNow 推送 |
 | `load-env.js` | 脚本环境变量加载 |

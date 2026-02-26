@@ -82,9 +82,10 @@ pnpm dev
 
 | 命令 | 说明 |
 | ---- | ---- |
-| `pnpm dev` | 启动开发服务器 |
-| `pnpm build` | 生产构建 |
-| `pnpm check` | Astro 类型检查 |
+| `pnpm font:build` | 构建字体资产（生成 `src/generated/font-manifest.ts`） |
+| `pnpm dev` | 启动开发服务器（自动先执行 `font:build`） |
+| `pnpm build` | 生产构建（自动先执行 `font:build`） |
+| `pnpm check` | Astro 类型检查（自动先执行 `font:build`） |
 | `pnpm lint` | ESLint 代码检查 |
 | `pnpm format` | Prettier 格式化 |
 | `pnpm check && pnpm lint && pnpm build && pnpm format` | 完整校验流程 |
@@ -94,11 +95,11 @@ pnpm dev
 执行 `pnpm build` 时，实际按以下步骤运行：
 
 ```text
-astro build → compress-fonts.js
+build-font-assets.js → astro build
 ```
 
-1. **astro build**：Astro 静态生成 + Serverless Functions 打包
-2. **compress-fonts.js**：压缩产出中的 Web 字体
+1. **build-font-assets.js**：读取 `scripts/font-build.config.js` 中的字体配置，提取所需字符子集，生成 `src/generated/font-manifest.ts`（构建时字体映射文件）。
+2. **astro build**：依赖 `font-manifest.ts` 中的字体数据进行静态生成与 Serverless Functions 打包。
 
 ## 项目路径别名
 

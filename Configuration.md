@@ -52,7 +52,7 @@ CiaLli 配置分三层：环境变量、系统配置（编译时）、站点设�
 
 说明：
 
-- `pnpm build` 现仅执行 `astro build && node scripts/compress-fonts.js`。
+- `pnpm build` 实际执行 `pnpm font:build && astro build`（先生成字体资产，再进行 Astro 构建）。
 - 番剧数据在运行时由服务端调用 Bangumi API 聚合获取（见 `src/server/bangumi/service.ts`）。
 
 ## 3. 站点设置（运行时）

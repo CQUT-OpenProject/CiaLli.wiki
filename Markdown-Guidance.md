@@ -2,11 +2,7 @@
 
 > 源文件：`src/server/markdown/render.ts`、`src/server/markdown/pipeline.ts`、`src/server/markdown/sanitize.ts`
 
-## 目标
-
-统一团队对 Markdown 全链路的认知与接入方式，避免重复造轮子、多重实现并存、新旧链路混用等问题。
-
-## 单一真相（Single Source of Truth）
+## 单一真相
 
 ### 服务端渲染唯一入口
 
@@ -157,7 +153,7 @@ E = mc^2
 $$
 ```
 
-### Admonition（警示框）
+### 警示框
 
 ```markdown
 > [!NOTE]
@@ -178,6 +174,39 @@ $$
 :spoiler[点击展开]{summary="摘要"}
 隐藏的内容
 ::
+```
+
+### 图片增强
+
+`rehypeImageWidth` 插件（`src/plugins/rehype-image-width.mjs`）为图片提供增强语法支持：
+
+**基本图注**：图片标题（`title` 属性）将自动渲染为 `<figcaption>` 图注，整体包裹在 `<figure>` 内。
+
+```markdown
+![alt](image.jpg "这是图注文字")
+```
+
+输出：
+
+```html
+<figure>
+  <img src="image.jpg" alt="alt" />
+  <figcaption>这是图注文字</figcaption>
+</figure>
+```
+
+**`w-N%` 宽度语法**：在 alt 文字末尾追加 `|w-N%` 控制图片显示宽度（N 为 1–100 整数）。
+
+```markdown
+![图片说明|w-60%](image.jpg "图注")
+```
+
+输出图片宽度为 60%，alt 中的 `|w-60%` 部分会被自动剥离不显示。
+
+**链接包裹图片**：图片外层的 `<a>` 链接与 `<figure>` 兼容，链接元素会移至 figure 内图片上方，figcaption 保留在 figure 底部。
+
+```markdown
+[![alt](image.jpg "图注")](https://example.com)
 ```
 
 ### Mermaid 图表
@@ -227,6 +256,13 @@ graph LR
 - `remark-mermaid` 与 `rehype-mermaid` 是否执行
 - `mermaid-runtime.ts` 是否加载且 CDN 可用
 
+### 图片未显示 figure / 图注不出现
+
+- 图片是否带 `title` 属性（即 `![alt](url "title")`），无 title 不生成 figcaption
+- `rehypeImageWidth` 是否在 `pipeline.ts` 的 rehype 插件链中
+- `w-N%` 语法中 N 须为整数（1–100），格式为 `|w-N%` 紧接在 alt 末尾
+- 检查 `sanitize.ts` 白名单是否包含 `figure`、`figcaption` 标签
+
 ## 扩展新能力的标准流程
 
 1. 判断归属层：
@@ -259,6 +295,7 @@ graph LR
 - `src/server/markdown/render.ts` - 渲染入口
 - `src/server/markdown/pipeline.ts` - 插件配置
 - `src/server/markdown/sanitize.ts` - HTML 净化
+- `src/plugins/rehype-image-width.mjs` - 图片增强插件（figure/figcaption/宽度语法）
 
 ### 客户端增强
 

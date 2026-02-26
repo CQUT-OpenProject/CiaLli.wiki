@@ -56,6 +56,15 @@ sequenceDiagram
 
 并发刷新通过内部刷新任务缓存进行复用。
 
+### 鉴权错误与系统错误的区分处理
+
+`session.ts` 在刷新 Token 或调用 `/users/me` 时，对错误类型做了区分处理：
+
+| 错误类型 | 处理策略 |
+| -------- | -------- |
+| **401 / 403（鉴权错误）** | 清除 Access Cookie 和 Refresh Cookie，视为会话失效 |
+| **网络错误 / 5xx（系统错误）** | 不清除 Cookie，保留现有会话，等待下次请求重试 |
+
 ## ACL（访问控制）
 
 `requireAccess()` 与 `requireAdmin()` 位于 `src/server/api/v1/shared/auth.ts`。

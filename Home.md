@@ -1,8 +1,8 @@
 # CiaLli Wiki
 
-> CiaLli Version: `0.9.0`
+> CiaLli Version: `0.9.1`
 
-CiaLli 是基于 Astro + Svelte + Directus 的数据驱动站点。
+CiaLli 是基于 Mizuki 和 Directus SDK 开发的内容社区。
 
 ## 目录
 
@@ -49,14 +49,14 @@ CiaLli 是基于 Astro + Svelte + Directus 的数据驱动站点。
 
 ## 快速信息
 
-| 项目 | 当前口径 |
-| ----- | ----- |
-| 框架 | Astro 5.17 |
-| 交互 | Svelte 5 |
-| CMS | Directus + SDK |
-| 样式 | Tailwind CSS 4 |
-| 包管理器 | pnpm 10.22 |
-| 运行时 | Node.js 22 |
-| 部署 | Vercel（默认） |
+| 项目   | 当前口径           |
+|------|----------------|
+| 框架   | Astro 5.17     |
+| 交互   | Svelte 5       |
+| CMS  | Directus SDK   |
+| 样式   | Tailwind CSS 4 |
+| 包管理器 | pnpm 10.22     |
+| 运行时  | Node.js 22     |
+| 部署   | Vercel         |
 
 > 文档以仓库源码与当前 Directus schema 联合校准。

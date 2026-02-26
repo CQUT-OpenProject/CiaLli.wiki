@@ -16,8 +16,11 @@
 `pnpm build` 当前流程：
 
 ```text
-astro build -> node scripts/compress-fonts.js
+node scripts/build-font-assets.js -> astro build
 ```
+
+1. **build-font-assets.js**：读取 `font-build.config.js` 配置，提取页面所用字符子集并生成 `src/generated/font-manifest.ts`，供后续构建使用。
+2. **astro build**：Astro 静态生成 + Serverless Functions 打包，构建时依赖 `font-manifest.ts` 中的字体映射。
 
 ## Vercel（默认）
 
@@ -31,7 +34,11 @@ astro build -> node scripts/compress-fonts.js
 - Output Directory: `dist`
 - Node.js: 22+
 
-`vercel.json` 已配置安全响应头与静态资源缓存策略。
+`vercel.json` 主要配置：
+
+- `cleanUrls: true`：自动去除 URL 中的 `.html` 后缀。
+- **安全响应头**：`X-Content-Type-Options`、`X-Frame-Options`、`X-XSS-Protection`、`Referrer-Policy`、`Permissions-Policy`，适用于所有路由。
+- **静态资源长期缓存**：`/_astro/*`、`/fonts/*` 等路径设置 `Cache-Control: public, max-age=31536000, immutable`，利用内容哈希保证缓存安全。
 
 ## 其他平台
 
