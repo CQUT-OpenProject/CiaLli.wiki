@@ -12,6 +12,7 @@ CiaLli 的 BFF API 统一挂载在 `/api/v1/**`，入口为 `src/pages/api/v1/[.
 - 成功：`{ ok: true, ... }`。
 - 失败：`{ ok: false, error: { code, message } }`。
 - 写操作：`POST/PATCH/DELETE` 必须通过 `Origin` + CSRF（`cialli_csrf` + `x-csrf-token`）校验。
+- 前端写请求若缺少 meta token，可先调用 `GET /api/auth/csrf` 预取。
 - 限流：写操作按分类限流（`auth/write/upload/comment/admin-write`）。
 - 认证：通过 Cookie（`cialli_directus_access` / `cialli_directus_refresh`）。
 - 请求追踪：中间件注入 `X-Request-ID`。
@@ -29,7 +30,7 @@ type ApiErrorResponse = {
 };
 ```
 
-常见错误码（按实现）包括：`VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`CSRF_INVALID`、`RATE_LIMITED`、`ITEM_NOT_FOUND`、`UNKNOWN_ERROR`。
+常见错误码包括：`VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`CSRF_INVALID`、`RATE_LIMITED`、`ITEM_NOT_FOUND`、`UNKNOWN_ERROR`。
 
 ## 速率限制
 
@@ -45,13 +46,14 @@ type ApiErrorResponse = {
 
 ## 认证 API（`/api/auth/`）
 
-源文件：`src/pages/api/auth/login.ts`、`src/pages/api/auth/logout.ts`、`src/pages/api/auth/me.ts`
+源文件：`src/pages/api/auth/*.ts`
 
 | 方法 | 端点 | 说明 |
 | ----- | ----- | ----- |
 | POST | `/api/auth/login` | 登录（`auth` 分类限流，按 IP + 邮箱双维度） |
 | POST | `/api/auth/logout` | 登出 |
 | GET | `/api/auth/me` | 获取当前登录用户 |
+| GET | `/api/auth/csrf` | 获取 CSRF token，返回 `{ ok: true, token }`，`Cache-Control: private, no-store` |
 
 ## 路由分发（`/api/v1/**`）
 
@@ -87,12 +89,15 @@ type ApiErrorResponse = {
 | GET | `/api/v1/public/diaries/:id` | 日记详情 |
 | GET | `/api/v1/public/albums` | 相册列表 |
 | GET | `/api/v1/public/albums/:id` | 相册详情 |
+| GET | `/api/v1/public/home-feed` | 首页聚合 Feed（`offset/limit` 分页） |
 | POST | `/api/v1/public/registration-requests` | 提交注册申请 |
 | PATCH | `/api/v1/public/registration-requests/:id` | 取消注册申请（`action=cancel`） |
 | GET | `/api/v1/public/registration-check` | 校验邮箱/用户名可用性 |
 | DELETE | `/api/v1/public/registration-session` | 清理注册会话 Cookie |
 
-说明：图片资源代理响应默认使用长缓存（`public, max-age=31536000, immutable`）。
+`home-feed` 返回字段包含：`items`、`offset`、`limit`、`next_offset`、`has_more`、`generated_at`、`total`。`limit` 当前上限为 20。
+
+说明：公开图片资源代理响应默认使用长缓存（`public, max-age=31536000, immutable`）。
 
 ## 用户主页 API（`/api/v1/users/:username/*`）
 
@@ -106,8 +111,6 @@ type ApiErrorResponse = {
 | GET | `/api/v1/users/:username/albums` | 相册列表 |
 | GET | `/api/v1/users/:username/diary/:id` | 日记详情 |
 | GET | `/api/v1/users/:username/albums/:id` | 相册详情 |
-
-说明：用户主页模块路由以 `home|bangumi|diary|albums` 为准。
 
 ## 用户 API（`/api/v1/me/`）
 
@@ -149,10 +152,7 @@ type ApiErrorResponse = {
 | PATCH/DELETE | `/api/v1/diaries/comments/:id` | 更新/删除日记评论 |
 | POST | `/api/v1/diaries/comments/preview` | 日记评论预览 |
 
-说明：
-
-- 评论树最大深度为三级（根评论 + 两级回复）。
-- 评论列表项返回 `like_count`、`liked_by_viewer` 字段用于前端点赞态渲染。
+说明：评论树最大深度为三级（根评论 + 两级回复）。
 
 ## 上传 API（`/api/v1/uploads`）
 
@@ -161,21 +161,6 @@ type ApiErrorResponse = {
 | 方法 | 端点 | 说明 |
 | ----- | ----- | ----- |
 | POST | `/api/v1/uploads` | 文件上传（`multipart/form-data`） |
-
-`purpose` 及大小限制（`src/constants/upload-limits.ts`）：
-
-| purpose | 大小限制 |
-| ----- | ----- |
-| `avatar` | 1.5 MB |
-| `registration-avatar` | 1.5 MB |
-| `favicon` | 500 KB |
-| `banner` | 2 MB |
-| `diary-image` | 5 MB |
-| `album-photo` | 15 MB |
-| `article-cover` | 5 MB |
-| `general` | 10 MB |
-
-上传链路包含：权限检查、文件大小校验、魔数校验、图片尺寸校验、图片净化、可选 ICO 转换。
 
 ## 管理员 API（`/api/v1/admin/`）
 
@@ -204,8 +189,6 @@ type ApiErrorResponse = {
 | GET | `/api/v1/admin/content` | 管理内容列表（支持 `?module=`） |
 | PATCH/DELETE | `/api/v1/admin/content/:module/:id` | 更新/删除内容 |
 
-`module` 对应：`articles`、`diaries`、`albums`、`article-comments`、`diary-comments`。
-
 ### 站点设置
 
 | 方法 | 端点 | 说明 |
@@ -215,19 +198,3 @@ type ApiErrorResponse = {
 | POST | `/api/v1/admin/settings/bulletin/preview` | 公告预览 |
 | GET/PATCH | `/api/v1/admin/settings/about` | 关于页内容 |
 | POST | `/api/v1/admin/settings/about/preview` | 关于页预览 |
-
-## 其他端点
-
-| 方法 | 端点 | 源文件 | 说明 |
-| ----- | ----- | ----- | ----- |
-| GET | `/api/calendar-data.json` | `src/pages/api/calendar-data.json.ts` | 日历热力图数据 |
-| GET | `/rss.xml` | `src/pages/rss.xml.ts` | RSS Feed |
-| GET | `/atom.xml` | `src/pages/atom.xml.ts` | Atom Feed |
-| GET | `/og/[...slug].png` | `src/pages/og/[...slug].png.ts` | OG 图生成 |
-| GET | `/robots.txt` | `src/pages/robots.txt.ts` | robots |
-
-## 作者缓存
-
-源文件：`src/server/api/v1/shared/author-cache.ts`
-
-公开内容接口使用作者信息缓存（默认 5 分钟 TTL）降低重复查询成本。

@@ -21,13 +21,16 @@ graph TB
     Browser --> AuthAPI["/api/auth/**"]
 
     Pages --> Middleware["src/middleware.ts"]
+    Pages --> Transition["Astro View Transitions + transition-hooks.ts"]
     API --> Router["src/server/api/v1/router.ts"]
     AuthAPI --> DirectusAuth["src/server/directus-auth.ts"]
 
     Router --> Domain["src/server/domain/*"]
     Router --> Shared["src/server/api/v1/shared/*"]
+    Router --> Feed["src/server/recommendation/home-feed.ts"]
     Domain --> DirectusClient["src/server/directus/client.ts"]
     Shared --> DirectusClient
+    Feed --> DirectusClient
     DirectusAuth --> Directus
     DirectusClient --> Directus["Directus"]
 ```
@@ -38,6 +41,7 @@ graph TB
 
 - 页面、Feed、OG、API 入口都在 `src/pages`。
 - 当前多数页面为运行时渲染（`prerender = false`），少量静态端点如 `robots.txt` 与部分 OG 路由为 `prerender = true`。
+- 路由过渡由 Astro View Transitions 事件驱动，运行时钩子在 `src/scripts/layout/transition-hooks.ts`。
 
 ### BFF 层（`src/server/api/`）
 
@@ -58,7 +62,7 @@ graph TB
 ### Directus 访问层（`src/server/directus/`）
 
 - `client.ts`：统一 SDK 封装与异常转换。
-- `schema.ts`：集合类型映射（19 个集合：17 个 `app_*` + 2 个系统集合扩展）。
+- `schema.ts`：集合类型映射。
 
 ### 认证与权限层（`src/server/auth/` + `src/server/directus-auth.ts`）
 
@@ -66,6 +70,7 @@ graph TB
 - ACL：`acl.ts`
 - 注册申请 Cookie：`registration-request-cookie.ts`
 - Directus 登录/刷新/登出：`directus-auth.ts`
+- CSRF token 拉取端点：`src/pages/api/auth/csrf.ts`
 
 ### 安全层（`src/server/security/`）
 
@@ -98,8 +103,10 @@ sequenceDiagram
 ## 路由与模块要点
 
 - 用户主页模块：`/api/v1/users/:username/home|bangumi|diary|albums`。
+- 首页聚合 Feed：`/api/v1/public/home-feed`（调用 `src/server/recommendation/home-feed.ts`）。
 - 文章/日记预览：`/api/v1/me/articles/preview`、`/api/v1/me/diaries/preview`。
 - 点赞接口：`/api/v1/me/article-likes`、`/api/v1/me/diary-likes`（`GET/POST`）。
+- 交互聚合缓存：`src/server/api/v1/shared/article-interaction.ts`。
 
 ## 资源代理
 
@@ -116,16 +123,16 @@ sequenceDiagram
 ## 关键文件
 
 - `src/pages/api/v1/[...segments].ts`
+- `src/pages/api/auth/csrf.ts`
 - `src/server/api/v1.ts`
 - `src/server/api/v1/router.ts`
 - `src/server/api/v1/public/`
 - `src/server/api/v1/me/`
 - `src/server/api/v1/admin/`
-- `src/server/api/v1/comments.ts`
-- `src/server/api/v1/uploads.ts`
-- `src/server/api/validate.ts`
-- `src/server/domain/`
+- `src/server/api/v1/shared/`
+- `src/server/recommendation/home-feed.ts`
 - `src/server/directus/client.ts`
 - `src/server/directus-auth.ts`
 - `src/server/auth/acl.ts`
 - `src/server/security/*`
+- `src/scripts/layout/transition-hooks.ts`

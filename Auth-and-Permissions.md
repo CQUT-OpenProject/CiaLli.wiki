@@ -15,6 +15,7 @@ CiaLli 使用 Directus 登录，站内通过 Cookie 维护会话。
 - `src/server/auth/session.ts`
 - `src/server/auth/acl.ts`
 - `src/server/security/csrf.ts`
+- `src/pages/api/auth/csrf.ts`
 
 ## 登录流程
 
@@ -44,6 +45,12 @@ sequenceDiagram
 - Header 名：`x-csrf-token`。
 - v1 写请求统一校验：`src/server/api/v1/router.ts`。
 - `/api/auth/login` 与 `/api/auth/logout` 也单独校验。
+
+客户端 token 来源：
+
+1. 优先读取 `<meta name="cialli-csrf-token">`。
+2. 若缺失，`getCsrfToken()` 会异步触发 `ensureCsrfToken()`。
+3. `ensureCsrfToken()` 调用 `GET /api/auth/csrf` 拉取 token，并回填 meta。
 
 ## 会话管理
 
@@ -77,52 +84,6 @@ sequenceDiagram
 4. 资源 owner/admin 校验（`assertOwnerOrAdmin`）。
 
 `isAdmin` 判定规则：`user.isSystemAdmin && permissions.app_role === "admin"`。
-
-### `AppAccessContext`
-
-```typescript
-type AppAccessContext = {
-  user: SessionUser;
-  profile: AppProfile;
-  permissions: AppPermissions;
-  isAdmin: boolean;
-};
-```
-
-### 功能开关字段
-
-`app_user_permissions`：
-
-- `can_publish_articles`
-- `can_comment_articles`
-- `can_manage_diaries`
-- `can_comment_diaries`
-- `can_manage_anime`
-- `can_manage_albums`
-- `can_upload_files`
-
-## 公开可见性规则
-
-- 通用规则：`status = published` 且公开字段为真。
-- 文章/Bangumi 收藏/相册等：使用 `is_public`。
-- 日记：使用 `praviate = true`（历史字段名）。
-- 用户主页还受 profile 模块开关控制（如 `show_diaries_on_profile`）。
-
-## 注册与审核
-
-公开端点：
-
-- `POST /api/v1/public/registration-requests`（提交）
-- `PATCH /api/v1/public/registration-requests/:id`（仅 `action=cancel`）
-- `GET /api/v1/public/registration-check`
-- `DELETE /api/v1/public/registration-session`
-
-管理端审核：
-
-- `PATCH /api/v1/admin/registration-requests/:id`
-- `action=approve|reject|cancel`
-
-注册申请 Cookie：`dc_registration_request`（`src/server/auth/registration-request-cookie.ts`）。
 
 ## 限流
 
