@@ -141,7 +141,7 @@ type ApiErrorResponse = {
 
 ## 评论 API
 
-源文件：`src/server/api/v1/comments.ts`
+源文件：`src/server/api/v1/comments.ts`（及其拆分模块）
 
 | 方法 | 端点 | 说明 |
 | ----- | ----- | ----- |

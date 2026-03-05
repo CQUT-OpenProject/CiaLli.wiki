@@ -25,18 +25,18 @@ CiaLli/
 src/
 ├── __tests__/
 ├── assets/
-├── components/
+├── components/             # 组件（admin, album, auth, comment, control, widget 等）
 ├── constants/
-├── generated/              # 构建时生成（如 font-manifest，通常忽略提交）
-├── i18n/
+├── generated/              # 构建时生成（忽略提交）
+├── i18n/                   # 国际化配置与键名
 ├── layouts/
-├── pages/
+├── pages/                  # 页面、API 入口
 ├── plugins/
-├── scripts/
-├── server/
-├── styles/
+├── scripts/                # 客户端交互脚本
+├── server/                 # 服务端逻辑（BFF, Domain, Security, Recommendation）
+├── styles/                 # 全局与组件样式
 ├── types/
-└── utils/
+└── utils/                  # 通用工具函数
 ```
 
 ### 页面与路由（`src/pages/`）
@@ -69,24 +69,24 @@ src/server/
 │   ├── schemas/
 │   └── v1/
 │       ├── router.ts
-│       ├── comments.ts
+│       ├── comments.ts          # 评论聚合
+│       ├── comments-*.ts        # 评论业务拆分（article, diary, shared）
 │       ├── uploads.ts
-│       ├── public-data.ts
+│       ├── public-data.ts       # 公共数据聚合
+│       ├── public-data-*.ts     # 公共数据拆分（album, helpers）
 │       ├── public/
-│       │   ├── home-feed.ts
-│       │   └── ...
 │       ├── me/
 │       ├── admin/
 │       └── shared/
-│           ├── article-interaction.ts
-│           └── ...
 ├── auth/
 ├── cache/
 ├── directus/
 ├── domain/
 ├── markdown/
-├── security/
 ├── recommendation/
+│   ├── home-feed.ts            # 首页 Feed 聚合
+│   └── home-feed-*.ts          # Feed 逻辑拆分（pool, scoring, helpers）
+├── security/
 └── directus-auth.ts
 ```
 
@@ -94,17 +94,14 @@ src/server/
 
 ```text
 src/scripts/
-├── layout/
-│   ├── index.ts
-│   ├── layout-state.ts
-│   ├── layout-dom-adapter.ts
-│   ├── layout-controller.ts
-│   ├── scroll-ui.ts
-│   ├── transition-hooks.ts
-│   ├── banner-carousel.ts
-│   └── ...
-├── running-days-runtime.ts
-└── ...
+├── layout/                     # 布局与过渡逻辑
+├── admin-*-helpers.ts          # 后台页面助手
+├── comments-*.ts               # 评论交互逻辑
+├── diary-editor-*.ts           # 日记编辑器逻辑
+├── publish-page-*.ts           # 发布页拆分逻辑
+├── me-page-*.ts                # 个人中心拆分逻辑
+├── ...
+└── running-days-runtime.ts
 ```
 
 ## 构建与生成文件

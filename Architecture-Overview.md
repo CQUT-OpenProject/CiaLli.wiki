@@ -52,7 +52,7 @@ graph TB
   - `me/`
   - `admin/`
   - `shared/`
-  - 独立：`comments.ts`、`uploads.ts`、`public-data.ts`
+  - 核心模块（聚合）：`comments.ts`、`uploads.ts`、`public-data.ts`（逻辑已按需拆分为 `*-helpers.ts` 或独立文件）
 
 ### 领域层（`src/server/domain/`）
 
@@ -103,7 +103,7 @@ sequenceDiagram
 ## 路由与模块要点
 
 - 用户主页模块：`/api/v1/users/:username/home|bangumi|diary|albums`。
-- 首页聚合 Feed：`/api/v1/public/home-feed`（调用 `src/server/recommendation/home-feed.ts`）。
+- 首页聚合 Feed：`/api/v1/public/home-feed`（由 `src/server/recommendation/home-feed.ts` 聚合处理）。
 - 文章/日记预览：`/api/v1/me/articles/preview`、`/api/v1/me/diaries/preview`。
 - 点赞接口：`/api/v1/me/article-likes`、`/api/v1/me/diary-likes`（`GET/POST`）。
 - 交互聚合缓存：`src/server/api/v1/shared/article-interaction.ts`。
@@ -130,7 +130,7 @@ sequenceDiagram
 - `src/server/api/v1/me/`
 - `src/server/api/v1/admin/`
 - `src/server/api/v1/shared/`
-- `src/server/recommendation/home-feed.ts`
+- `src/server/recommendation/home-feed.ts`（及其辅助模块）
 - `src/server/directus/client.ts`
 - `src/server/directus-auth.ts`
 - `src/server/auth/acl.ts`
