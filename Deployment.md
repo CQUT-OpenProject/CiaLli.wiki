@@ -1,63 +1,71 @@
 # Deployment
 
-> 参考：`astro.config.mjs`、`vercel.json`、`.github/workflows/CI.yml`
+## 环境变量
 
-## 部署前准备
+部署前至少配置：
 
-1. 配置环境变量：`DIRECTUS_URL`、`DIRECTUS_STATIC_TOKEN`、`BANGUMI_TOKEN_ENCRYPTION_KEY`。
-2. 生产建议配置：`KV_REST_API_URL`、`KV_REST_API_TOKEN`。
-3. 确认 Directus 中业务集合可读写，且存在 `app_site_settings` 数据。
-4. 更新站点地址：
-   - `astro.config.mjs` 的 `site`
-   - `src/config.ts` 的 `systemSiteConfig.siteURL`
+1. `DIRECTUS_URL`
+2. `DIRECTUS_STATIC_TOKEN`
+3. `BANGUMI_TOKEN_ENCRYPTION_KEY`
 
-## 构建命令
+## 当前 Directus 前置要求
 
-`pnpm build` 当前流程：
+实例中必须存在：
 
-```text
-node scripts/build-font-assets.js -> astro build
+- `Member` 角色
+- `Site Admin` 角色
+- Public policy
+- `Member`
+- `Publish Articles`
+- `Comment Articles`
+- `Manage Diaries`
+- `Comment Diaries`
+- `Manage Albums`
+- `Upload Files`
+- `Site Admin`
+
+并确保 `directus_files` 上存在：
+
+- `app_owner_user_id`
+- `app_visibility`
+
+## 构建
+
+```bash
+pnpm check
+pnpm lint
+pnpm test
+pnpm build
+pnpm format
 ```
 
-- 字体构建产物在 `public/assets/font/`（woff2、`generated-fonts.css`、`manifest.json`）。
-- 运行时字体清单模块为 `src/generated/font-manifest.ts`（构建自动更新）。
+## 部署后核对
 
-## Vercel（默认）
+1. 匿名访问公开页能正常加载封面与正文图片
+2. 登录后编辑私有内容时能正常加载 `/api/v1/assets/:id`
+3. 普通成员无法访问 `/api/v1/admin/**`
+4. `Site Admin` 可以访问后台但不是 Directus `Administrator`
+5. 注册提交后能生成待激活 Directus 用户
 
-项目已启用 `@astrojs/vercel` adapter。
+## 常见错误
 
-建议配置：
+### `DIRECTUS_URL` / `DIRECTUS_STATIC_TOKEN` 缺失
 
-- Framework: Astro
-- Install Command: `pnpm install`
-- Build Command: `pnpm build`
-- Output Directory: `dist`
-- Node.js: 22+
+症状：中间件或 API 初始化阶段直接报错。
 
-## CI/CD
+处理：检查平台环境变量与 `.env`。
 
-源文件：`.github/workflows/CI.yml`
+### 公开图片 403
 
-```text
-pnpm install --frozen-lockfile
-pnpm check && pnpm lint && pnpm build
-pnpm exec prettier --check .
-```
+处理：
 
-## 故障排查
+1. 检查页面是否误用了 `/api/v1/assets/:id`
+2. 检查 `directus_files.app_visibility`
+3. 检查对应内容是否在公开创建 / 更新时完成了可见性同步
 
-### 缺少必需环境变量
+### 管理员变成最后一个系统管理员
 
-症状：启动或请求时报 `DIRECTUS_URL` / `DIRECTUS_STATIC_TOKEN` / `BANGUMI_TOKEN_ENCRYPTION_KEY` 缺失。
+Directus 不允许把系统最后一个 `Administrator` 降级。站点管理与平台管理要分开维护：
 
-### 页面无数据
-
-1. 验证 `DIRECTUS_URL` 可访问。
-2. 验证 `DIRECTUS_STATIC_TOKEN` 权限。
-3. 验证目标集合存在已发布数据。
-
-### 登录后 401/403
-
-1. 检查 Directus 用户状态（`active`）。
-2. 检查 `app_user_permissions` 功能开关。
-3. 检查代理是否转发 Cookie。
+- `Site Admin` 由站点后台管理
+- `Administrator` 由 Directus 平台后台维护

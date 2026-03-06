@@ -1,6 +1,6 @@
 # CiaLli Wiki
 
-> CiaLli Version: `0.9.3`
+> CiaLli Version: `0.9.4`
 
 CiaLli 是基于 Mizuki 和 Directus SDK 开发的内容社区。
 

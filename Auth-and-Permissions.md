@@ -1,13 +1,23 @@
 # Auth and Permissions
 
-## 认证架构
+## 总览
 
-CiaLli 使用 Directus 登录，站内通过 Cookie 维护会话。
+CiaLli 当前采用 **Directus 原生认证 + Directus 原生访问控制**：
 
-- Access Cookie：`cialli_directus_access`
-- Refresh Cookie：`cialli_directus_refresh`
-- Remember Cookie：`cialli_remember`
-- CSRF Cookie：`cialli_csrf`
+- 认证：Directus `login / refresh / logout / users/me`
+- 授权：Directus `role + policies + permissions / presets / validation`
+- BFF：仅负责 Cookie、CSRF、限流、缓存、Markdown 渲染与产品编排
+
+应用层已不再以 `app_user_permissions` 作为授权事实源。
+
+## 会话与登录
+
+站内仍通过 Cookie 保存 Directus token：
+
+- `cialli_directus_access`
+- `cialli_directus_refresh`
+- `cialli_remember`
+- `cialli_csrf`
 
 核心文件：
 
@@ -17,7 +27,7 @@ CiaLli 使用 Directus 登录，站内通过 Cookie 维护会话。
 - `src/server/security/csrf.ts`
 - `src/pages/api/auth/csrf.ts`
 
-## 登录流程
+登录流程：
 
 ```mermaid
 sequenceDiagram
@@ -27,67 +37,120 @@ sequenceDiagram
     participant D as Directus
 
     U->>API: POST email/password
-    API->>API: assertSameOrigin + assertCsrfToken
-    API->>RL: applyRateLimit(ip, auth)
-    API->>D: directusLogin
-    D-->>API: access+refresh
-    API-->>U: Set-Cookie + user
+    API->>API: Origin + CSRF
+    API->>RL: auth 限流
+    API->>D: directusLogin()
+    D-->>API: access + refresh
+    API-->>U: Set-Cookie + 当前用户摘要
 ```
 
-补充：
+`getSessionUser(context)` 的职责：
 
-- 登录限流使用双维度键：`IP` 与 `email`（都走 `auth` 分类）。
-- 登录成功后会轮换 CSRF Cookie（`rotateCsrfCookie`）。
+1. 读取 access token
+2. 命中 access-token 级别缓存时直接返回
+3. access 失效则使用 refresh token 刷新
+4. 调用 `/users/me`
+5. 结合 `directus_users.role` 与 `directus_users.policies` 生成 `SessionUser`
 
-## CSRF 防护
+## Directus 原生 ACL
 
-- 模式：双提交 Token（Cookie + Header）。
-- Header 名：`x-csrf-token`。
-- v1 写请求统一校验：`src/server/api/v1/router.ts`。
-- `/api/auth/login` 与 `/api/auth/logout` 也单独校验。
+当前站点使用的角色：
 
-客户端 token 来源：
+- `Administrator`
+  平台管理员，保留 Directus 完整控制能力
+- `Site Admin`
+  站点管理员，管理 CiaLli 业务内容与站点设置，但不是 Directus 超级管理员
+- `Member`
+  普通用户角色
 
-1. 优先读取 `<meta name="cialli-csrf-token">`。
-2. 若缺失，`getCsrfToken()` 会异步触发 `ensureCsrfToken()`。
-3. `ensureCsrfToken()` 调用 `GET /api/auth/csrf` 拉取 token，并回填 meta。
+当前站点使用的策略：
 
-## 会话管理
+- `Member`
+  成员基础读写能力
+- `Publish Articles`
+- `Comment Articles`
+- `Manage Diaries`
+- `Comment Diaries`
+- `Manage Albums`
+- `Upload Files`
+- `Site Admin`
+- Directus 内建 Public policy
 
-`getSessionUser(context)` 逻辑：
+`SessionUser.isSystemAdmin` 仍来自 access token 的 `admin_access` claim，但站点管理员判定不再依赖旧的 `app_role` 双因子。
 
-1. 读取 Access Token。
-2. 若失效且有 Refresh Token，则刷新并回写 Cookie。
-3. 读取 `/users/me` 拼装 `SessionUser`。
-4. `SessionUser.isSystemAdmin` 来自 Access Token 的 `admin_access` claim。
+`getAppAccessContext()` 现在只做两件事：
 
-并发刷新通过内部刷新任务缓存进行复用。
+1. 确保 `app_user_profiles` 存在
+2. 将 Directus role/policies 映射为站内能力快照
 
-### 鉴权错误与系统错误的区分处理
+`isAdmin` 规则：
 
-`session.ts` 在刷新 Token 或调用 `/users/me` 时，对错误类型做了区分处理：
+- `Administrator` 或 `Site Admin` 均视为站点管理员
 
-| 错误类型 | 处理策略 |
-| -------- | -------- |
-| **401 / 403（鉴权错误）** | 清除 Access Cookie 和 Refresh Cookie，视为会话失效 |
-| **网络错误 / 5xx（系统错误）** | 不清除 Cookie，保留现有会话，等待下次请求重试 |
+`assertCan()` 规则：
 
-## ACL（访问控制）
+- 普通用户按 Directus policy 映射出来的 `can_*` 快照检查
+- 站点管理员直接放行
 
-`requireAccess()` 与 `requireAdmin()` 位于 `src/server/api/v1/shared/auth.ts`。
+## 资源访问
 
-主要检查链路：
+图片/文件分成两条链路：
 
-1. 是否已登录。
-2. `getAppAccessContext()`（确保 profile + permissions 存在）。
-3. 功能开关（`assertCan`）。
-4. 资源 owner/admin 校验（`assertOwnerOrAdmin`）。
+- 公开资源：`/api/v1/public/assets/:id`
+- 登录态资源：`/api/v1/assets/:id`
 
-`isAdmin` 判定规则：`user.isSystemAdmin && permissions.app_role === "admin"`。
+`buildPublicAssetUrl(fileId)`：
 
-## 限流
+- 用于公开页面、公开头像、公开封面、公开正文图片
+- 底层依赖 Directus Public policy
 
-`src/server/security/rate-limit.ts`：
+`buildDirectusAssetUrl(fileId)`：
 
-- `auth` / `write` / `upload` / `comment` / `admin-write`
-- 生产优先 Upstash，开发可回退内存限流。
+- 用于 owner / 已登录可见的编辑场景
+- 底层使用当前用户 token 请求 Directus
+
+`directus_files` 额外维护两个字段：
+
+- `app_owner_user_id`
+- `app_visibility`，取值 `public | private`
+
+默认规则：
+
+- 文章封面、文章正文图片、评论图片、日记图片、相册照片、站点素材默认 `public`
+- 头像等跟随资料公开性或明确私密语义的资源可降为 `private`
+
+## 注册审批
+
+公开注册已切换为“待激活用户”模式：
+
+1. 用户提交申请时即创建 Directus 用户，`status=draft`
+2. `app_user_registration_requests.pending_user_id` 记录该待审批用户
+3. 审批通过时激活用户并分配最终 role / policies
+4. 审批拒绝或取消时删除该待激活 Directus 用户
+
+申请表中不再暂存密码。
+
+## 限流与 CSRF
+
+写操作统一通过：
+
+- Origin 校验
+- 双提交 CSRF
+- 分类限流
+
+限流分类：
+
+- `auth`
+- `write`
+- `upload`
+- `comment`
+- `admin-write`
+
+## 现有接口口径
+
+- `/api/auth/me`
+  返回当前登录用户与 `is_admin`
+- `/api/v1/me/permissions`
+  返回基于 Directus role/policies 映射的站点能力快照，供前端做能力探测
+- `/api/v1/admin/**`
+  统一要求 `Site Admin` 或 `Administrator`

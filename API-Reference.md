@@ -2,67 +2,31 @@
 
 ## 概述
 
-CiaLli 的 BFF API 统一挂载在 `/api/v1/**`，入口为 `src/pages/api/v1/[...segments].ts`，分发器在 `src/server/api/v1/router.ts`。
+CiaLli 的 BFF API 统一挂载在 `/api/v1/**`，认证接口挂载在 `/api/auth/**`。
 
-认证相关接口挂载在 `/api/auth/**`（`src/pages/api/auth/*.ts`）。
+当前特点：
 
-## 通用约定
+- 写操作统一经过 Origin + CSRF + 限流
+- 认证使用 Directus token cookie
+- 业务授权由 Directus 原生 ACL 裁决
+- 资源代理分为公开与登录态两类
 
-- 响应：统一 JSON。
-- 成功：`{ ok: true, ... }`。
-- 失败：`{ ok: false, error: { code, message } }`。
-- 写操作：`POST/PATCH/DELETE` 必须通过 `Origin` + CSRF（`cialli_csrf` + `x-csrf-token`）校验。
-- 前端写请求若缺少 meta token，可先调用 `GET /api/auth/csrf` 预取。
-- 限流：写操作按分类限流（`auth/write/upload/comment/admin-write`）。
-- 认证：通过 Cookie（`cialli_directus_access` / `cialli_directus_refresh`）。
-- 请求追踪：中间件注入 `X-Request-ID`。
-- 资源代理：`/api/v1/public/assets/:id` 仅接受 UUID 格式文件 ID。
-
-## 错误响应
-
-```typescript
-type ApiErrorResponse = {
-  ok: false;
-  error: {
-    code: string;
-    message: string;
-  };
-};
-```
-
-常见错误码包括：`VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`CSRF_INVALID`、`RATE_LIMITED`、`ITEM_NOT_FOUND`、`UNKNOWN_ERROR`。
-
-## 速率限制
-
-源文件：`src/server/security/rate-limit.ts`
-
-| 分类 | 限额 | 窗口 | 覆盖范围 |
-| ----- | ----- | ----- | ----- |
-| `auth` | 10 次 | 5 分钟 | `/api/auth/login` |
-| `write` | 60 次 | 1 分钟 | 默认写操作 |
-| `upload` | 20 次 | 1 分钟 | `/api/v1/uploads` |
-| `comment` | 15 次 | 1 分钟 | 评论写操作 |
-| `admin-write` | 120 次 | 1 分钟 | `/api/v1/admin/*` 写操作 |
-
-## 认证 API（`/api/auth/`）
-
-源文件：`src/pages/api/auth/*.ts`
+## 认证 API
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
-| POST | `/api/auth/login` | 登录（`auth` 分类限流，按 IP + 邮箱双维度） |
+| ---- | ---- | ---- |
+| POST | `/api/auth/login` | 登录 |
 | POST | `/api/auth/logout` | 登出 |
-| GET | `/api/auth/me` | 获取当前登录用户 |
-| GET | `/api/auth/csrf` | 获取 CSRF token，返回 `{ ok: true, token }`，`Cache-Control: private, no-store` |
+| GET | `/api/auth/me` | 当前登录用户摘要 |
+| GET | `/api/auth/csrf` | 获取 CSRF token |
 
-## 路由分发（`/api/v1/**`）
-
-源文件：`src/server/api/v1/router.ts`
+## v1 路由分发
 
 | 前缀 | 处理器 |
-| ----- | ----- |
+| ---- | ---- |
 | `public/*` | `handlePublic` |
 | `users/*` | `handleUserHome` |
+| `assets/*` | `handleAuthenticatedAsset` |
 | `me/*` | `handleMe` |
 | `articles/*` | `handleArticleComments` |
 | `diaries/*` | `handleDiaryComments` |
@@ -72,129 +36,127 @@ type ApiErrorResponse = {
 | `admin/content/*` | `handleAdminContent` |
 | `admin/settings/*` | `handleAdminSettings` |
 
-`GET /api/v1` 返回健康响应：`{ ok: true, message: "ok" }`。
-
-## 公开 API（`/api/v1/public/`）
-
-源文件：`src/server/api/v1/public/`
+## 资源代理
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
-| GET | `/api/v1/public/assets/:id` | 资源代理 |
+| ---- | ---- | ---- |
+| GET | `/api/v1/public/assets/:id` | 公开资源代理，依赖 Public policy |
+| GET | `/api/v1/assets/:id` | 登录态资源代理，依赖当前用户 token |
+
+说明：
+
+- 公开页、公开图片、公开封面统一使用公开代理
+- 编辑页、owner/private 场景统一使用登录态代理
+
+## 公开 API
+
+| 方法 | 端点 | 说明 |
+| ---- | ---- | ---- |
 | GET | `/api/v1/public/site-settings` | 公开站点设置 |
 | GET | `/api/v1/public/friends` | 友链列表 |
 | GET | `/api/v1/public/articles` | 文章列表 |
-| GET | `/api/v1/public/articles/:id` | 文章详情（支持 UUID/short_id/特殊 slug） |
+| GET | `/api/v1/public/articles/:id` | 文章详情 |
 | GET | `/api/v1/public/diaries` | 日记列表 |
 | GET | `/api/v1/public/diaries/:id` | 日记详情 |
 | GET | `/api/v1/public/albums` | 相册列表 |
 | GET | `/api/v1/public/albums/:id` | 相册详情 |
-| GET | `/api/v1/public/home-feed` | 首页聚合 Feed（`offset/limit` 分页） |
+| GET | `/api/v1/public/home-feed` | 首页聚合 Feed |
 | POST | `/api/v1/public/registration-requests` | 提交注册申请 |
-| PATCH | `/api/v1/public/registration-requests/:id` | 取消注册申请（`action=cancel`） |
-| GET | `/api/v1/public/registration-check` | 校验邮箱/用户名可用性 |
-| DELETE | `/api/v1/public/registration-session` | 清理注册会话 Cookie |
+| PATCH | `/api/v1/public/registration-requests/:id` | 取消申请 |
+| GET | `/api/v1/public/registration-check` | 校验邮箱 / 用户名可用性 |
+| DELETE | `/api/v1/public/registration-session` | 清理注册 Cookie |
 
-`home-feed` 返回字段包含：`items`、`offset`、`limit`、`next_offset`、`has_more`、`generated_at`、`total`。`limit` 当前上限为 20。
-
-说明：公开图片资源代理响应默认使用长缓存（`public, max-age=31536000, immutable`）。
-
-## 用户主页 API（`/api/v1/users/:username/*`）
-
-由 `src/server/api/v1/public/user-home.ts` 处理。
+## 用户主页 API
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
-| GET | `/api/v1/users/:username/home` | 用户主页聚合数据 |
-| GET | `/api/v1/users/:username/bangumi` | Bangumi 收藏列表 |
+| ---- | ---- | ---- |
+| GET | `/api/v1/users/:username/home` | 主页聚合 |
+| GET | `/api/v1/users/:username/bangumi` | Bangumi 收藏 |
 | GET | `/api/v1/users/:username/diary` | 日记列表 |
 | GET | `/api/v1/users/:username/albums` | 相册列表 |
 | GET | `/api/v1/users/:username/diary/:id` | 日记详情 |
 | GET | `/api/v1/users/:username/albums/:id` | 相册详情 |
 
-## 用户 API（`/api/v1/me/`）
+owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 Public policy。
 
-源文件：`src/server/api/v1/me/`
+## 登录后 API
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
+| ---- | ---- | ---- |
 | GET/PATCH | `/api/v1/me/profile` | 个人资料 |
 | GET/PATCH | `/api/v1/me/privacy` | 隐私设置 |
-| GET | `/api/v1/me/permissions` | 当前权限 |
+| GET | `/api/v1/me/permissions` | 当前能力快照（由 Directus role/policies 映射） |
 | GET/POST/DELETE | `/api/v1/me/blocks` / `/api/v1/me/blocks/:id` | 屏蔽管理 |
-| GET/POST | `/api/v1/me/article-likes` | 文章点赞列表 / 点赞切换 |
-| GET/POST | `/api/v1/me/diary-likes` | 日记点赞列表 / 点赞切换 |
-| POST | `/api/v1/me/article-comment-likes` | 文章评论点赞切换 |
-| POST | `/api/v1/me/diary-comment-likes` | 日记评论点赞切换 |
+| GET/POST | `/api/v1/me/article-likes` | 文章点赞 |
+| GET/POST | `/api/v1/me/diary-likes` | 日记点赞 |
+| POST | `/api/v1/me/article-comment-likes` | 文章评论点赞 |
+| POST | `/api/v1/me/diary-comment-likes` | 日记评论点赞 |
 | GET/POST | `/api/v1/me/articles` | 文章列表 / 创建 |
 | GET/PATCH/DELETE | `/api/v1/me/articles/:id` | 文章详情 / 更新 / 删除 |
-| POST | `/api/v1/me/articles/preview` | 文章 Markdown 预览 |
+| POST | `/api/v1/me/articles/preview` | 文章预览 |
 | GET/POST | `/api/v1/me/diaries` | 日记列表 / 创建 |
 | GET/PATCH/DELETE | `/api/v1/me/diaries/:id` | 日记详情 / 更新 / 删除 |
-| POST | `/api/v1/me/diaries/preview` | 日记 Markdown 预览 |
+| POST | `/api/v1/me/diaries/preview` | 日记预览 |
 | POST | `/api/v1/me/diaries/:id/images` | 新增日记图片 |
-| PATCH/DELETE | `/api/v1/me/diaries/:id/images/:imageId` | 更新/删除日记图片 |
+| PATCH/DELETE | `/api/v1/me/diaries/:id/images/:imageId` | 更新 / 删除日记图片 |
 | GET/POST | `/api/v1/me/albums` | 相册列表 / 创建 |
 | GET/PATCH/DELETE | `/api/v1/me/albums/:id` | 相册详情 / 更新 / 删除 |
 | POST | `/api/v1/me/albums/:id/photos` | 新增相册照片 |
-| PATCH/DELETE | `/api/v1/me/albums/:id/photos/:photoId` | 更新/删除相册照片 |
+| PATCH/DELETE | `/api/v1/me/albums/:id/photos/:photoId` | 更新 / 删除相册照片 |
 
 ## 评论 API
 
-源文件：`src/server/api/v1/comments.ts`（及其拆分模块）
-
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
+| ---- | ---- | ---- |
 | GET/POST | `/api/v1/articles/:id/comments` | 文章评论列表 / 发表评论 |
-| PATCH/DELETE | `/api/v1/articles/comments/:id` | 更新/删除文章评论 |
+| PATCH/DELETE | `/api/v1/articles/comments/:id` | 更新 / 删除文章评论 |
 | POST | `/api/v1/articles/comments/preview` | 文章评论预览 |
 | GET/POST | `/api/v1/diaries/:id/comments` | 日记评论列表 / 发表评论 |
-| PATCH/DELETE | `/api/v1/diaries/comments/:id` | 更新/删除日记评论 |
+| PATCH/DELETE | `/api/v1/diaries/comments/:id` | 更新 / 删除日记评论 |
 | POST | `/api/v1/diaries/comments/preview` | 日记评论预览 |
 
-说明：评论树最大深度为三级（根评论 + 两级回复）。
-
-## 上传 API（`/api/v1/uploads`）
-
-源文件：`src/server/api/v1/uploads.ts`
+## 上传 API
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
-| POST | `/api/v1/uploads` | 文件上传（`multipart/form-data`） |
+| ---- | ---- | ---- |
+| POST | `/api/v1/uploads` | 文件上传 |
 
-## 管理员 API（`/api/v1/admin/`）
+当前上传默认策略：
 
-源文件：`src/server/api/v1/admin/`
+- 内容类文件默认写为 `public`
+- 资料私有资源按后续公开性回写为 `private`
+
+## 管理员 API
 
 ### 用户管理
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
-| GET | `/api/v1/admin/users` | 用户列表 |
-| PATCH | `/api/v1/admin/users/:id` | 更新用户资料/权限 |
+| ---- | ---- | ---- |
+| GET | `/api/v1/admin/users` | 用户列表（含站点角色 / capability snapshot） |
+| PATCH | `/api/v1/admin/users/:id` | 更新用户资料、站点角色与 capability policies |
 | DELETE | `/api/v1/admin/users/:id` | 删除用户 |
 | POST | `/api/v1/admin/users/:id/reset-password` | 重置密码 |
 
 ### 注册审核
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
+| ---- | ---- | ---- |
 | GET | `/api/v1/admin/registration-requests` | 申请列表 |
-| PATCH | `/api/v1/admin/registration-requests/:id` | 审核操作（`action=approve|reject|cancel`） |
+| PATCH | `/api/v1/admin/registration-requests/:id` | `approve / reject / cancel` |
 
 ### 内容管理
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
-| GET | `/api/v1/admin/content` | 管理内容列表（支持 `?module=`） |
-| PATCH/DELETE | `/api/v1/admin/content/:module/:id` | 更新/删除内容 |
+| ---- | ---- | ---- |
+| GET | `/api/v1/admin/content` | 管理内容列表 |
+| PATCH/DELETE | `/api/v1/admin/content/:module/:id` | 更新 / 删除内容 |
 
 ### 站点设置
 
 | 方法 | 端点 | 说明 |
-| ----- | ----- | ----- |
+| ---- | ---- | ---- |
 | GET/PATCH | `/api/v1/admin/settings/site` | 站点设置 |
 | GET/PATCH | `/api/v1/admin/settings/bulletin` | 公告 |
 | POST | `/api/v1/admin/settings/bulletin/preview` | 公告预览 |
-| GET/PATCH | `/api/v1/admin/settings/about` | 关于页内容 |
+| GET/PATCH | `/api/v1/admin/settings/about` | 关于页 |
 | POST | `/api/v1/admin/settings/about/preview` | 关于页预览 |

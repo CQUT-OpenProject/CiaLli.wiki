@@ -1,8 +1,6 @@
 # Business Flows
 
-本页描述当前代码实现下的核心业务流程。
-
-## 1. 文章发布流程
+## 1. 文章发布
 
 ```mermaid
 sequenceDiagram
@@ -10,99 +8,89 @@ sequenceDiagram
     participant P as /posts/new
     participant Upload as /api/v1/uploads
     participant API as /api/v1/me/articles
-    participant ACL as ACL
     participant D as Directus
 
-    U->>P: 填写标题与 Markdown
-    opt 上传封面
-        U->>Upload: POST multipart (purpose=article-cover)
-        Upload->>ACL: assertCan(can_upload_files)
-        Upload->>D: 上传并清洗图片
-        D-->>Upload: file_id
-        Upload-->>U: { file: { id } }
-    end
+    U->>Upload: POST multipart (purpose=article-cover / general)
+    Upload->>D: user access + Upload Files policy
+    D-->>Upload: file_id
 
     U->>API: POST /api/v1/me/articles
-    API->>ACL: requireAccess + assertCan(can_publish_articles)
-    API->>D: createWithShortId(app_articles)
+    API->>D: user access + Publish Articles policy
+    API->>D: create article
+    API->>D: sync body / cover files => app_visibility=public
     D-->>API: article
-    API-->>U: { ok: true, item }
 ```
 
-## 2. 文章浏览、首页 Feed 与交互
+说明：
+
+- 文章封面默认 `public`
+- 正文里的 Directus 图片默认 `public`
+- 若文章改为私有，封面与正文资源会同步回写为 `private`
+
+## 2. 评论与评论图片
 
 ```mermaid
 sequenceDiagram
-    participant V as 访客
-    participant Pub as /api/v1/public/articles/:id
-    participant Feed as /api/v1/public/home-feed
-    participant Cmt as /api/v1/articles/:id/comments
-    participant Like as /api/v1/me/article-likes
+    participant U as 用户
+    participant Upload as markdown image paste
+    participant API as /api/v1/articles/:id/comments
+    participant D as Directus
 
-    V->>Feed: GET ?offset=0&limit=20
-    Feed-->>V: items + next_offset + has_more
+    U->>Upload: 粘贴图片
+    Upload->>D: /api/v1/uploads (general)
+    D-->>Upload: file_id
 
-    V->>Pub: GET 文章详情
-    Pub-->>V: published + is_public 文章
-
-    V->>Cmt: GET 评论列表
-    Cmt-->>V: 评论树（最多三级）
-
-    opt 登录用户点赞
-        V->>Like: POST { article_id }
-        Like-->>V: liked true/false（toggle）
-    end
+    U->>API: POST 评论
+    API->>D: create comment
+    API->>D: sync markdown file visibility
 ```
 
-### 点赞反馈机制（文章/日记/评论）
+说明：
 
-1. 前端乐观更新：点击后立即切换点赞态并更新计数。
-2. 单按钮锁定：同一按钮请求未完成前不重复触发。
-3. 失败回滚：接口失败时回滚并提示。
-4. 成功对账：以服务端返回 `liked`、`like_count` 覆盖本地状态。
+- 公开评论中的图片默认 `public`
+- 评论作者编辑为私密时，图片会同步降级为 `private`
 
-后端配套：
-
-- 点赞记录查询最小字段读取，减少读放大。
-- 可见性校验与用户点赞状态查询并行。
-- 点赞/评论/内容变更会联动失效 `home-feed` 缓存域，降低首页推荐滞后。
-
-## 3. 日记与图片流程
+## 3. 日记与图片
 
 ```mermaid
 sequenceDiagram
     participant U as 用户
     participant DApi as /api/v1/me/diaries
     participant Img as /api/v1/me/diaries/:id/images
+    participant D as Directus
 
     U->>DApi: POST 创建日记
-    DApi-->>U: diary(short_id)
+    DApi->>D: create diary
 
     U->>Img: POST 新增图片
-    Img-->>U: image
+    Img->>D: create diary image
+    Img->>D: sync file visibility
 
-    U->>DApi: PATCH 更新日记
-    U->>Img: PATCH/DELETE 更新或删除图片
+    U->>DApi: PATCH 更新日记公开性
+    DApi->>D: sync related diary image visibility
 ```
 
-## 4. 相册与照片流程
+## 4. 相册与照片
 
 ```mermaid
 sequenceDiagram
     participant U as 用户
     participant Album as /api/v1/me/albums
     participant Photo as /api/v1/me/albums/:id/photos
+    participant D as Directus
 
     U->>Album: POST 创建相册
-    Album-->>U: album(short_id)
+    Album->>D: create album
 
     U->>Photo: POST 新增照片
-    Photo-->>U: photo
+    Photo->>D: create photo
+    Photo->>D: sync file visibility
 
-    U->>Photo: PATCH/DELETE 修改或删除照片
+    U->>Album: PATCH 相册公开性
+    Album->>D: sync cover + photo file visibility
 ```
 
-## 5. 注册申请与审核流程
+## 5. 注册审批
 
 ```mermaid
 sequenceDiagram
@@ -112,14 +100,18 @@ sequenceDiagram
     participant D as Directus
 
     User->>Public: POST 提交申请
-    Public->>D: create app_user_registration_requests
-    Public-->>User: set dc_registration_request cookie
+    Public->>D: create draft directus_user
+    Public->>D: create app_user_registration_requests(pending_user_id)
 
-    Admin->>Admin: PATCH {action:"approve|reject|cancel"}
-    Admin->>D: 更新审核结果
+    Admin->>Admin: PATCH approve
+    Admin->>D: activate directus_user
+    Admin->>D: set role / policies
+    Admin->>D: create app_user_profiles
 ```
 
-## 6. 管理后台流程
+拒绝或取消时会删除对应 `pending_user_id` 的待激活 Directus 用户。
+
+## 6. 管理后台
 
 ```mermaid
 sequenceDiagram
@@ -127,30 +119,19 @@ sequenceDiagram
     participant API as /api/v1/admin/**
     participant D as Directus
 
-    A->>API: 访问管理接口
-    API->>API: requireAdmin
-    API->>D: 读写 app_* / directus_*
+    A->>API: 请求后台接口
+    API->>D: user access
+    D-->>API: ACL 裁决
 ```
 
-## 7. Markdown 渲染链路
+当前后台允许：
 
-```mermaid
-graph LR
-    Input[Markdown] --> Render[renderMarkdown]
-    Render --> Remark[remark plugins]
-    Remark --> Rehype[rehype plugins]
-    Rehype --> Sanitize[sanitizeMarkdownHtml]
-    Sanitize --> Output[HTML]
-```
+- `Site Admin`
+- `Administrator`
 
-v0.9.2 安全增强：
+## 7. 资源代理
 
-- `sanitizeMarkdownHtml()` 引入可信 iframe host 识别与 `sandbox` 强制覆盖。
-- 内联样式白名单收敛，仅保留基础排版与受控 iframe 布局样式。
-- 默认禁止 `img data:`，`blob:` 仅在受控预览链路可选放开。
+- 公开资源：`/api/v1/public/assets/:id`
+- 登录态资源：`/api/v1/assets/:id`
 
-## 8. 资源代理链路
-
-- 前端资源访问统一经 `/api/v1/public/assets/:id`。
-- URL 构建统一使用 `buildDirectusAssetUrl()`。
-- 图片资源默认长缓存（`public, max-age=31536000, immutable`）。
+公开页面必须使用公开代理，私有编辑场景必须使用登录态代理。
