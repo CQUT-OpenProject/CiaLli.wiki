@@ -39,6 +39,45 @@
   - `200` 代表资源公开
   - `403` 代表资源私有
 
+## 草稿卡片对外泄漏 / 卡片可见但详情 404
+
+若出现“首页或归档能看到文章卡片，但点进详情页是 404”，优先检查：
+
+1. 首页 Feed 公共候选池是否只查询 `published && is_public`
+2. 归档页是否走了 viewer-aware 的文章过滤，而不是仅按 `is_public` 查文章
+3. 是否错误保留了 `import.meta.env.PROD` 条件分支，导致列表口径和详情页口径不一致
+4. 首页推荐缓存版本是否已升级，避免旧候选池把 draft 延续到新代码里
+
+当前正确口径：
+
+- guest / 非 owner：
+  - 首页、归档、详情都不可见 draft
+- owner：
+  - 首页可见自己的 working draft，且固定置顶
+  - 归档可见自己的 draft
+  - 详情可通过 owner 回退查询访问
+
+相关代码入口：
+
+- 首页：`src/server/recommendation/home-feed.ts`
+- 归档：`src/utils/content-utils.ts`
+- 详情：`src/pages/posts/[id].astro`
+
+## 草稿标题显示成后端 ID
+
+若首页或归档把未命名草稿标题显示成 `article.id`，说明展示层回退逻辑没有单独识别 `draft`。
+
+当前正确口径：
+
+1. `title` 有值 → 显示 `title`
+2. `status=draft` 且标题为空 → 前端展示为“新建文章”
+3. 不回写数据库，不修改后端真实 `title`
+
+相关代码入口：
+
+- 归档/列表：`src/utils/content-utils.ts`
+- 首页 Feed：`src/server/recommendation/home-feed-helpers.ts`
+
 ## 注册审批异常
 
 当前注册流使用待激活 Directus 用户：

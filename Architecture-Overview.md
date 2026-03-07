@@ -52,6 +52,18 @@ graph TB
   - `uploads.ts`
   - `public-data.ts`
 
+其中与文章工作草稿直接相关的入口：
+
+- `src/server/api/v1/me/articles.ts`
+  - 工作草稿读取 / 保存
+  - 已发布文章创建 / 更新 / 删除
+  - draft -> published 状态转换
+- `src/server/recommendation/home-feed.ts`
+  - 首页最终 Feed 组装
+  - owner 工作草稿置顶注入
+- `src/utils/content-utils.ts`
+  - 归档页文章列表、标签、分类的 viewer-aware 构建
+
 ### Directus 访问层
 
 `src/server/directus/client.ts` 现在承载三类上下文：
@@ -116,6 +128,16 @@ sequenceDiagram
 ### 登录后内容
 
 - `/api/v1/me/**`
+
+### 首页与归档的草稿可见性
+
+- 首页：
+  - 公共候选池只缓存公开已发布文章
+  - owner 的 working draft 作为 viewer 专属结果单独拼接到最终 Feed 顶部
+- 归档：
+  - 页面 SSR 时读取当前会话用户
+  - 查询结果 = 公开已发布文章 + owner 自己的 draft
+- 因此，草稿不会污染游客缓存，也不会出现在其他用户的公开列表里
 
 ### 管理内容
 

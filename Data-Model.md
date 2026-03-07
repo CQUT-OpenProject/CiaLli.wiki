@@ -143,6 +143,12 @@ erDiagram
 - `is_public`
 - `status`
 
+补充说明：
+
+- `status` 当前用于区分 `draft / published / archived`
+- `title` 与 `body_markdown` 在工作草稿阶段允许为空
+- 是否对外公开，统一以 `status=published && is_public=true` 为准
+
 ### `app_article_comments`
 
 关键字段：

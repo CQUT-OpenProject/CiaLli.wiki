@@ -1,31 +1,73 @@
 # Business Flows
 
-## 1. 文章发布
+## 1. 文章工作草稿与发布
 
 ```mermaid
 sequenceDiagram
     participant U as 用户
     participant P as /posts/new
     participant Upload as /api/v1/uploads
-    participant API as /api/v1/me/articles
+    participant DraftAPI as /api/v1/me/articles/working-draft
+    participant API as /api/v1/me/articles(:id)
     participant D as Directus
 
     U->>Upload: POST multipart (purpose=article-cover / general)
     Upload->>D: user access + Upload Files policy
     D-->>Upload: file_id
 
-    U->>API: POST /api/v1/me/articles
-    API->>D: user access + Publish Articles policy
-    API->>D: create article
-    API->>D: sync body / cover files => app_visibility=public
+    U->>DraftAPI: GET 当前 working draft
+    DraftAPI->>D: 读取 author_id=currentUser 且 status=draft 的最新文章
+    D-->>DraftAPI: draft | null
+
+    U->>DraftAPI: PUT 保存工作草稿
+    DraftAPI->>D: create/update status=draft
+    DraftAPI->>D: sync body / cover files => app_visibility=private
+    D-->>DraftAPI: article(draft)
+
+    U->>API: POST 创建已发布文章 或 PATCH draft -> published
+    API->>D: create/update article
+    API->>D: sync body / cover files => published&&is_public ? public : private
     D-->>API: article
 ```
 
 说明：
 
-- 文章封面默认 `public`
-- 正文里的 Directus 图片默认 `public`
-- 若文章改为私有，封面与正文资源会同步回写为 `private`
+- 当前文章编辑器采用“单工作草稿”模型：`/posts/new` 只维护当前作者的 1 篇工作草稿。
+- 工作草稿保存到 `app_articles.status = draft`，不再使用 `sessionStorage` 作为文章草稿主存储。
+- `title` / `body_markdown` 在 `draft` 阶段允许为空；只有进入 `published` 时才强校验完整性。
+- 草稿与归档文章的封面和正文资源一律回写为 `private`；只有 `published && is_public=true` 才会回写为 `public`。
+- 发布页核心代码入口：
+  - 客户端：`src/scripts/publish-page.ts`、`src/scripts/publish-page-submit.ts`
+  - 服务端：`src/server/api/v1/me/articles.ts`
+
+## 1.1 首页 / 归档对草稿的可见性
+
+```mermaid
+sequenceDiagram
+    participant Viewer as 当前访问者
+    participant Home as 首页 Feed
+    participant Archive as 归档页
+    participant D as Directus
+
+    Home->>D: 公共候选池仅查询 published && is_public
+    Home->>D: 若 viewer 已登录，再单独查询 viewer 自己的 working draft
+    D-->>Home: public items + owner draft(only owner)
+
+    Archive->>D: 查询 published && is_public
+    Archive->>D: 若 viewer 已登录，再并入 viewer 自己的 draft
+    D-->>Archive: public items + owner draft(only owner)
+```
+
+说明：
+
+- 未登录用户和非 owner 永远不会在首页、归档看到任何 draft 卡片。
+- owner 登录后：
+  - 首页会把自己的 working draft 固定置顶
+  - 归档页会把自己的 draft 一并带入文章列表、标签统计和分类统计
+- 相关代码入口：
+  - 首页：`src/server/recommendation/home-feed.ts`、`src/server/recommendation/home-feed-pool.ts`
+  - 归档：`src/utils/content-utils.ts`、`src/pages/posts/index.astro`
+- 草稿详情页仍通过 owner 回退查询可见；其他用户访问同一路由会得到 `404`。
 
 ## 2. 评论与评论图片
 

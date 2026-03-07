@@ -83,3 +83,24 @@ const query = validateQuery(PaginationSchema, context.url.searchParams);
 5. **可选字段** — 更新操作使用 `.partial()` 或逐字段 `.optional()`
 6. **默认值** — 通过 `.default()` 提供，避免在 Handler 中硬编码
 7. **导入方式** — 使用 `import * as z from "zod"` (Zod 4)
+
+## 文章草稿的校验口径
+
+当前文章相关 Schema 分三类：
+
+1. `CreateArticleSchema`
+   - 面向直接创建已发布文章
+   - 要求标题与正文完整
+2. `UpdateArticleSchema`
+   - 面向已存在文章的通用更新
+   - 允许 `status` 在 `draft / published / archived` 间转换
+   - 进入 `published` 时由 Handler 再做完整性校验
+3. `UpsertWorkingDraftSchema`
+   - 面向 `/api/v1/me/articles/working-draft`
+   - 允许 `title` / `body_markdown` 为空
+   - 仅保存 `draft`，不负责发布
+
+说明：
+
+- “校验放宽”只发生在工作草稿保存链路
+- 对外公开内容的严格约束仍然保留在发布链路

@@ -60,7 +60,7 @@ CiaLli 的 BFF API 统一挂载在 `/api/v1/**`，认证接口挂载在 `/api/au
 | GET | `/api/v1/public/diaries/:id` | 日记详情 |
 | GET | `/api/v1/public/albums` | 相册列表 |
 | GET | `/api/v1/public/albums/:id` | 相册详情 |
-| GET | `/api/v1/public/home-feed` | 首页聚合 Feed |
+| GET | `/api/v1/public/home-feed` | 首页聚合 Feed；登录 owner 的结果会额外置顶自己的 working draft |
 | POST | `/api/v1/public/registration-requests` | 提交注册申请 |
 | PATCH | `/api/v1/public/registration-requests/:id` | 取消申请 |
 | GET | `/api/v1/public/registration-check` | 校验邮箱 / 用户名可用性 |
@@ -91,7 +91,8 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 | GET/POST | `/api/v1/me/diary-likes` | 日记点赞 |
 | POST | `/api/v1/me/article-comment-likes` | 文章评论点赞 |
 | POST | `/api/v1/me/diary-comment-likes` | 日记评论点赞 |
-| GET/POST | `/api/v1/me/articles` | 文章列表 / 创建 |
+| GET/POST | `/api/v1/me/articles` | 文章列表 / 创建已发布文章 |
+| GET/PUT | `/api/v1/me/articles/working-draft` | 读取 / 保存当前作者唯一工作草稿 |
 | GET/PATCH/DELETE | `/api/v1/me/articles/:id` | 文章详情 / 更新 / 删除 |
 | POST | `/api/v1/me/articles/preview` | 文章预览 |
 | GET/POST | `/api/v1/me/diaries` | 日记列表 / 创建 |
@@ -103,6 +104,22 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 | GET/PATCH/DELETE | `/api/v1/me/albums/:id` | 相册详情 / 更新 / 删除 |
 | POST | `/api/v1/me/albums/:id/photos` | 新增相册照片 |
 | PATCH/DELETE | `/api/v1/me/albums/:id/photos/:photoId` | 更新 / 删除相册照片 |
+
+文章接口补充说明：
+
+- `POST /api/v1/me/articles`
+  - 用于直接创建已发布文章
+  - 仍要求标题与正文完整
+- `GET /api/v1/me/articles/working-draft`
+  - 返回当前作者最新的 `status=draft` 文章
+  - 无草稿时返回 `item: null`
+- `PUT /api/v1/me/articles/working-draft`
+  - 创建或覆盖当前作者唯一工作草稿
+  - `status` 固定为 `draft`
+  - 允许 `title` / `body_markdown` 为空字符串
+- `PATCH /api/v1/me/articles/:id`
+  - 保留文章更新、draft 发布、published 编辑等场景
+  - 不再自动把 draft 强制改成 `published`
 
 ## 评论 API
 
@@ -125,6 +142,13 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 
 - 内容类文件默认写为 `public`
 - 资料私有资源按后续公开性回写为 `private`
+
+文章资源补充说明：
+
+- 发布页上传的封面与正文图片会先进入 `/api/v1/uploads`
+- 真正的公开性以文章最终状态为准：
+  - `draft` / `archived` → 资源同步为 `private`
+  - `published && is_public=true` → 资源同步为 `public`
 
 ## 管理员 API
 
