@@ -77,7 +77,7 @@ src/server/
 │       ├── public/
 │       ├── me/
 │       ├── admin/
-│       └── shared/
+│       └── shared/            # 共享能力（文件回收、公共工具等）
 ├── auth/
 ├── cache/
 ├── directus/
@@ -96,8 +96,10 @@ src/server/
 src/scripts/
 ├── layout/                     # 布局与过渡逻辑
 ├── admin-*-helpers.ts          # 后台页面助手
+├── article-share-dialog.ts     # 文章分享弹窗与海报导出
 ├── comments-*.ts               # 评论交互逻辑
 ├── diary-editor-*.ts           # 日记编辑器逻辑
+├── mermaid-*.ts                # Mermaid 运行时渲染与缩放交互
 ├── publish-page-*.ts           # 发布页拆分逻辑
 ├── me-page-*.ts                # 个人中心拆分逻辑
 ├── ...

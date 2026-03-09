@@ -120,6 +120,9 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 - `PATCH /api/v1/me/articles/:id`
   - 保留文章更新、draft 发布、published 编辑等场景
   - 不再自动把 draft 强制改成 `published`
+  - 替换 `cover_file` 或删除正文中的资源引用时，会尝试回收失去引用且归属当前作者的旧文件
+- `DELETE /api/v1/me/articles/:id`
+  - 删除文章后，会按同一口径回收封面与正文中失去引用的自有文件
 
 ## 评论 API
 
@@ -174,6 +177,10 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 | ---- | ---- | ---- |
 | GET | `/api/v1/admin/content` | 管理内容列表 |
 | PATCH/DELETE | `/api/v1/admin/content/:module/:id` | 更新 / 删除内容 |
+
+说明：
+
+- 删除管理内容时，会按模块收集文章封面/正文、日记正文/图片、相册照片、评论正文中的文件引用，并仅清理无引用文件。
 
 ### 站点设置
 

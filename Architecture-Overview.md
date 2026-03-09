@@ -57,12 +57,16 @@ graph TB
 - `src/server/api/v1/me/articles.ts`
   - 工作草稿读取 / 保存
   - 已发布文章创建 / 更新 / 删除
+  - 封面与正文图片替换、删除后的孤儿文件回收
   - draft -> published 状态转换
 - `src/server/recommendation/home-feed.ts`
   - 首页最终 Feed 组装
   - owner 工作草稿置顶注入
 - `src/utils/content-utils.ts`
   - 归档页文章列表、标签、分类的 viewer-aware 构建
+- `src/pages/posts/[id].astro`
+  - 公开详情读取 + owner 回退查询
+  - 文章分享 payload 构建与详情交互挂载
 
 ### Directus 访问层
 
@@ -159,4 +163,4 @@ BFF 仍保留产品逻辑边界：
 - Markdown 安全渲染
 - 缓存失效
 - Bangumi 外部 API 聚合
-- 孤儿文件清理
+- 孤儿文件清理（引用扫描 + 所有权校验，仅回收无引用文件）

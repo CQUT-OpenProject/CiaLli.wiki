@@ -36,6 +36,9 @@ sequenceDiagram
 - 工作草稿保存到 `app_articles.status = draft`，不再使用 `sessionStorage` 作为文章草稿主存储。
 - `title` / `body_markdown` 在 `draft` 阶段允许为空；只有进入 `published` 时才强校验完整性。
 - 草稿与归档文章的封面和正文资源一律回写为 `private`；只有 `published && is_public=true` 才会回写为 `public`。
+- 文章更新或删除时，会对旧封面与正文中移除的资源执行孤儿文件回收；仅当文件已无引用且归属当前作者时才会真正删除。
+- 公开可交互文章的详情页提供分享入口，分享海报在前端生成，不额外引入分享 API。
+- 密码正文场景下，分享入口会等正文解密后再展示。
 - 发布页核心代码入口：
   - 客户端：`src/scripts/publish-page.ts`、`src/scripts/publish-page-submit.ts`
   - 服务端：`src/server/api/v1/me/articles.ts`
@@ -91,6 +94,7 @@ sequenceDiagram
 
 - 公开评论中的图片默认 `public`
 - 评论作者编辑为私密时，图片会同步降级为 `private`
+- 删除评论时，会递归收集根评论与子评论正文中的资源引用，再统一回收已失去引用的自有文件
 
 ## 3. 日记与图片
 
@@ -177,3 +181,8 @@ sequenceDiagram
 - 登录态资源：`/api/v1/assets/:id`
 
 公开页面必须使用公开代理，私有编辑场景必须使用登录态代理。
+
+文件回收补充口径：
+
+- 引用扫描只识别项目生成的资源 URL：`/api/v1/public/assets/:id`、`/api/v1/assets/:id` 与 `PUBLIC_ASSET_BASE_URL` 对应外链。
+- 正文中的普通 UUID 文本不会被当成文件引用。

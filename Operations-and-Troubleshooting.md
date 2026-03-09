@@ -32,12 +32,18 @@
 2. `directus_files.app_visibility` 是否与内容公开性一致
 3. `directus_files.app_owner_user_id` 是否被正确写入
 4. 对应内容是否在创建 / 更新时同步了文件公开性
+5. 若是更新或删除后的残留/误删问题，检查正文、评论或站点设置里是否仍保留项目生成的资源 URL 引用
 
 快速判断：
 
 - 匿名请求 Directus `/assets/:id`
   - `200` 代表资源公开
   - `403` 代表资源私有
+
+补充说明：
+
+- 当前文件回收器只识别 `/api/v1/public/assets/:id`、`/api/v1/assets/:id` 与 `PUBLIC_ASSET_BASE_URL` 对应外链。
+- 文件删除前会先校验 `app_owner_user_id` / `uploaded_by`，不属于当前业务主体的候选文件不会被回收。
 
 ## 草稿卡片对外泄漏 / 卡片可见但详情 404
 

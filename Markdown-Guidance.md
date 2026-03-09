@@ -95,12 +95,17 @@ graph LR
   A[开始] --> B[结束]
 ```
 
+- 页面正文与密码解锁后的正文容器默认带 `data-mermaid-interactive="true"`，由统一运行时接管 Mermaid 渲染。
+- 桌面端支持滚轮缩放、拖拽平移与重置按钮；粗指针设备默认关闭交互，避免与页面滚动冲突。
+- Mermaid 会在布局稳定后再渲染，避免过渡动画或宽度为 `0` 的容器生成异常 SVG 尺寸。
+
 ## 故障排查
 
 1. 页面渲染异常：检查 `render.ts` 入口与 `pipeline.ts` 插件顺序。
 2. 标签/属性被过滤：检查 `sanitize.ts` 白名单与 transform 逻辑。
 3. iframe 不显示：检查是否命中可信 host、`src` 是否被规范化、样式是否在白名单中。
 4. 预览图片失效：确认预览链路是否启用了 `allowBlobImages`。
+5. Mermaid 图无法缩放或尺寸异常：检查容器是否保留 `data-mermaid-interactive="true"`，确认当前不是粗指针设备，并等待布局过渡结束后再排查。
 
 ## 相关文件
 
