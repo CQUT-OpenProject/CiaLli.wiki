@@ -61,6 +61,32 @@ graph LR
 
 通过 `runWithDirectusUserAccess(accessToken, task)` 将当前 Directus access token 注入请求上下文，最终由 Directus 原生 ACL 裁决。
 
+## 运行时保护与诊断
+
+Directus 访问层除了“按 access context 区分权限”之外，现在还承担两类稳定性职责：
+
+### 并发击穿保护
+
+- `src/server/site-settings/service.ts`
+  - 对 `app_site_settings` 的读取做 single-flight。
+  - Directus 短暂不可用时进入短 TTL 退避，避免每个 Vercel 实例都立即重试。
+- `src/server/recommendation/home-feed.ts`
+  - 对最终首页 Feed 结果做 single-flight。
+- `src/server/recommendation/home-feed-pool.ts`
+  - 对候选池和偏好画像做 single-flight。
+
+### 服务端诊断字段
+
+当 Directus 请求失败时，BFF 日志会附带以下字段，帮助区分“HTTP 业务错误”和“连接类错误”：
+
+- `scope`
+- `targetHost`
+- `timeoutMs`
+- `causeMessage`
+- `causeCode`
+
+这些字段写入服务端日志，不会直接暴露给前端 JSON 响应。
+
 ## 当前站点使用的 Directus 系统模型
 
 ### 角色
@@ -134,6 +160,12 @@ URL 构建：
 - `buildDirectusAssetUrl()`
 
 文件公开性由 `directus_files.app_visibility` 决定，而不是由 BFF 私自放权。
+
+文件回收补充说明：
+
+- 业务删除入口虽然可能运行在 `user access` 下，但真正的孤儿文件扫描与 `directus_files` 删除统一提升到 `service access`。
+- 删除文章 / 日记时，会先预收集正文、封面 / 图片以及关联评论里的资源候选，再在内容删除后做全局引用扫描。
+- 删除评论时，会递归收集根评论与所有子评论的 `body + author_id`，按整棵评论树的 owner 集合回收文件。
 
 ## 用户与注册
 

@@ -87,6 +87,8 @@ erDiagram
 
 - 公开文章封面、正文图片、评论图片、日记图片、相册图片、站点素材默认 `public`
 - 头像等受资料公开性影响的文件可为 `private`
+- 孤儿文件回收先检查 `app_owner_user_id`，回退到 `uploaded_by`
+- 评论树 / 文章 / 日记删除时允许合并多个 owner 候选，但仍只会删除“已无引用且 owner 命中候选集合”的文件
 
 ### `app_user_profiles`
 
@@ -218,6 +220,27 @@ erDiagram
 - `tags`
 - `taken_at`
 - `location`
+
+### `app_site_settings`
+
+关键字段：
+
+- `key`
+- `status`
+- `settings.site.title`
+- `settings.site.lang`
+- `settings.site.timeZone`
+- `settings.site.favicon`
+- `settings.profile`
+- `settings.banner`
+- `settings.navBar`
+
+说明：
+
+- `app_site_settings` 的核心业务字段都放在 `settings` JSON 中，不拆成独立列
+- `settings.site.timeZone` 为 IANA 时区字符串或 `null`
+- 当 `settings.site.timeZone = null` 时，站点运行时会回退到服务器环境时区
+- 页面和客户端脚本最终读取的是解析后的 `ResolvedSiteSettings.system.timeZone`
 - `is_public`
 - `show_on_profile`
 - `sort`

@@ -1,6 +1,6 @@
 # Markdown Guidance
 
-> 源文件：`src/server/markdown/render.ts`、`src/server/markdown/pipeline.ts`、`src/server/markdown/sanitize.ts`
+> 源文件：`src/server/markdown/render.ts`、`src/server/markdown/pipeline.ts`、`src/server/markdown/sanitize.ts`、`src/plugins/rehype-image-width.mjs`、`src/styles/markdown-extend.styl`
 
 ## 单一真相
 
@@ -35,6 +35,23 @@ const feedHtml = await renderMarkdownForFeed(markdown, site);
 - 协议相对 URL 与异常 iframe 路径会被规范化。
 - 样式白名单收敛：仅保留基础排版样式与受控 iframe 布局样式。
 - 默认不允许 `img data:`，`blob:` 仅在受控预览链路可选放开（`allowBlobImages`）。
+- 对绝对 `http/https` Markdown 图片自动补 `referrerpolicy="no-referrer"`。
+- 同步写入 Fancybox 复用的 `data-referrer-policy` / `data-cross-origin`，避免放大层与底部缩略图重新触发第三方防盗链。
+
+## 外链图片策略
+
+当前 Markdown 外链图片不走 `/api/v1/public/assets/:id` 或 `/api/v1/assets/:id` 代理，而是直接渲染为浏览器原生 `<img src="https://...">` 请求。
+
+为降低第三方图床防盗链 403，统一规则如下：
+
+- 绝对 `http/https` 图片：自动补 `referrerpolicy="no-referrer"`。
+- 已知高风险域名（当前为 `hdslb.com` 族）：额外补 `crossorigin="anonymous"`。
+- 站内相对路径、Directus 代理图、`blob:` 预览图不套用外链防盗链属性。
+
+Fancybox 图片查看链路会继承正文图片上的这些属性：
+
+- 放大层主图：`src/scripts/layout/fancybox-init.ts` + `src/utils/fancybox-zoomable-image.ts`
+- 底部缩略图栏：`src/scripts/layout/fancybox-init.ts` 在 `Carousel.thumbs:ready` 后回填属性
 
 ## 渲染目标
 
@@ -88,6 +105,24 @@ $$
 ::github{repo="owner/repo"}
 ```
 
+### 图片块扩展
+
+- 独立成段的 Markdown 图片，以及“链接包裹图片”会被自动包裹成 `<figure class="md-image-figure">`。
+- 图片 `alt` 文本默认会同时作为 `alt` 与 `<figcaption class="md-image-caption">` 的来源。
+- `w-60%` 这类宽度标记会被写入图片 `width` 属性，并从最终 `alt` / 图注文本中剥离。
+- `{center}` 是图片块级布局标记，会为 `<figure>` 追加 `md-image-figure--center`，同时让图片与图注居中；未声明时继续保持左对齐。
+- 上述扩展只作用于独立图片块，不作用于夹在正文段落中的内联图片。
+
+```markdown
+![默认左对齐图片](https://example.com/demo.png)
+
+![居中图片 {center}](https://example.com/demo.png)
+
+![居中且限制宽度的图片 w-60% {center}](https://example.com/demo.png)
+
+[![链接图片 {center}](https://example.com/demo.png)](https://example.com)
+```
+
 ### Mermaid
 
 ```mermaid
@@ -105,12 +140,19 @@ graph LR
 2. 标签/属性被过滤：检查 `sanitize.ts` 白名单与 transform 逻辑。
 3. iframe 不显示：检查是否命中可信 host、`src` 是否被规范化、样式是否在白名单中。
 4. 预览图片失效：确认预览链路是否启用了 `allowBlobImages`。
-5. Mermaid 图无法缩放或尺寸异常：检查容器是否保留 `data-mermaid-interactive="true"`，确认当前不是粗指针设备，并等待布局过渡结束后再排查。
+5. `{center}` 或 `w-60%` 不生效：确认图片是“单独成段”写法，而不是夹在正文段落里的内联图片。
+6. 外链图片页内能显示但 Fancybox 报错：检查正文 `<img>` 上是否存在 `referrerpolicy` 与 `data-referrer-policy`，再检查 `fancybox-init.ts` 是否已接入自定义 Zoomable/Thumbs 兼容逻辑。
+7. Mermaid 图无法缩放或尺寸异常：检查容器是否保留 `data-mermaid-interactive="true"`，确认当前不是粗指针设备，并等待布局过渡结束后再排查。
 
 ## 相关文件
 
 - `src/server/markdown/render.ts`
 - `src/server/markdown/pipeline.ts`
 - `src/server/markdown/sanitize.ts`
+- `src/plugins/rehype-image-width.mjs`
+- `src/server/markdown/__tests__/render.test.ts`
 - `src/server/markdown/__tests__/sanitize.test.ts`
+- `src/utils/external-image-policy.ts`
+- `src/utils/fancybox-zoomable-image.ts`
 - `src/styles/markdown.css`
+- `src/styles/markdown-extend.styl`

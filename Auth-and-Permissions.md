@@ -94,10 +94,11 @@ sequenceDiagram
 
 ## 资源访问
 
-图片/文件分成两条链路：
+图片/文件分成三条链路：
 
 - 公开资源：`/api/v1/public/assets/:id`
 - 登录态资源：`/api/v1/assets/:id`
+- 站外绝对 URL：浏览器直接请求第三方图片地址
 
 `buildPublicAssetUrl(fileId)`：
 
@@ -108,6 +109,13 @@ sequenceDiagram
 
 - 用于 owner / 已登录可见的编辑场景
 - 底层使用当前用户 token 请求 Directus
+
+站外绝对 URL 不参与 Directus 权限判断，但渲染时必须带外链兼容属性：
+
+- plain `<img>` 统一使用 `ExternalImage.astro`
+- 带包装层的场景使用 `ImageWrapper.astro`
+- Markdown 正文由 `sanitizeMarkdownHtml()` 自动补齐
+- Fancybox 放大图与缩略图会继承原图属性，避免二次请求被第三方防盗链拦截
 
 `directus_files` 额外维护两个字段：
 

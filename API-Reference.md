@@ -122,7 +122,8 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
   - 不再自动把 draft 强制改成 `published`
   - 替换 `cover_file` 或删除正文中的资源引用时，会尝试回收失去引用且归属当前作者的旧文件
 - `DELETE /api/v1/me/articles/:id`
-  - 删除文章后，会按同一口径回收封面与正文中失去引用的自有文件
+  - 删除文章后，会按同一口径回收封面、正文与关联评论中失去引用的文件
+  - 实际 `directus_files` 清理由共享回收器统一提升到 `service access`
 
 ## 评论 API
 
@@ -134,6 +135,14 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 | GET/POST | `/api/v1/diaries/:id/comments` | 日记评论列表 / 发表评论 |
 | PATCH/DELETE | `/api/v1/diaries/comments/:id` | 更新 / 删除日记评论 |
 | POST | `/api/v1/diaries/comments/preview` | 日记评论预览 |
+
+评论接口补充说明：
+
+- `PATCH /api/v1/articles/comments/:id` 与 `PATCH /api/v1/diaries/comments/:id`
+  - 即使由管理员代作者修改，评论图片的 owner 仍保持为评论作者
+- `DELETE /api/v1/articles/comments/:id` 与 `DELETE /api/v1/diaries/comments/:id`
+  - 删除时会递归处理整棵评论树
+  - 会合并根评论与全部子评论作者的文件 owner 候选，再统一回收无引用文件
 
 ## 上传 API
 
@@ -181,6 +190,7 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 说明：
 
 - 删除管理内容时，会按模块收集文章封面/正文、日记正文/图片、相册照片、评论正文中的文件引用，并仅清理无引用文件。
+- 后台删除评论时与前台评论删除口径一致，都会走评论树递归删除与多 owner 文件回收。
 
 ### 站点设置
 
@@ -191,3 +201,15 @@ owner 视图会使用当前用户 token 读私有内容；访客视图只依赖 
 | POST | `/api/v1/admin/settings/bulletin/preview` | 公告预览 |
 | GET/PATCH | `/api/v1/admin/settings/about` | 关于页 |
 | POST | `/api/v1/admin/settings/about/preview` | 关于页预览 |
+
+站点设置补充说明：
+
+- `GET /api/v1/public/site-settings`
+  - 返回公开站点设置快照
+  - `settings.site.timeZone` 为原始可编辑值，可能是 IANA 时区字符串，也可能是 `null`
+- `GET/PATCH /api/v1/admin/settings/site`
+  - 当前“站点时区”由 `settings.site.timeZone` 控制
+  - 合法值为 IANA 时区字符串，例如 `Asia/Shanghai`
+  - 传入 `null` 表示“跟随环境”
+  - 非法时区会返回 `400`，错误码为 `INVALID_TIME_ZONE`
+- 运行时页面实际使用的是解析后的 `system.timeZone`，而不是直接使用原始 `settings.site.timeZone`
